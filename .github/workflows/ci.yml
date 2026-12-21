@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  code-and-data-ops-workflow:
+    name: Code & Data Ops Workflow Runner (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Run unit and integration tests
+        working-directory: 01-automated-code-and-data-ops-agent
+        run: python -m unittest discover -s tests -t . -v
+
+      - name: Verify workflow validation and dry-run CLI
+        working-directory: 01-automated-code-and-data-ops-agent
+        env:
+          PYTHONPATH: src
+        run: |
+          python -m ops_workflow validate --workflow examples/repo_and_data_ops.json
+          python -m ops_workflow run --workflow examples/repo_and_data_ops.json --dry-run --format markdown

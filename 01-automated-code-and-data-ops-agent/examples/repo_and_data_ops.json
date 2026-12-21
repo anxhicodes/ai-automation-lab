@@ -1,0 +1,58 @@
+{
+  "workflow_id": "repo-and-data-ops-v1",
+  "name": "Repository Hygiene, Dataset Validation, and Test Gate",
+  "description": "Verifies workspace structure, CSV contract compliance, Python AST/secret hygiene, unit tests, and publishes a summary report.",
+  "workspace_root": "sample_workspace",
+  "steps": [
+    {
+      "step_id": "inspect_workspace",
+      "tool_name": "inspect_repo",
+      "params": {
+        "target_path": ".",
+        "max_file_kb": 256
+      }
+    },
+    {
+      "step_id": "check_hygiene",
+      "tool_name": "check_code_hygiene",
+      "params": {
+        "target_path": "."
+      },
+      "depends_on": ["inspect_workspace"]
+    },
+    {
+      "step_id": "validate_orders_csv",
+      "tool_name": "validate_csv_dataset",
+      "params": {
+        "dataset_path": "orders.csv",
+        "required_columns": ["order_id", "customer_id", "amount_cents", "status"],
+        "unique_columns": ["order_id"],
+        "max_null_pct": 0.0,
+        "min_rows": 3
+      },
+      "depends_on": ["inspect_workspace"]
+    },
+    {
+      "step_id": "run_unit_tests",
+      "tool_name": "run_python_tests",
+      "params": {
+        "target_path": ".",
+        "tests_dir": "tests"
+      },
+      "depends_on": ["check_hygiene"]
+    },
+    {
+      "step_id": "publish_summary",
+      "tool_name": "write_json_report",
+      "params": {
+        "output_path": "reports/ops_gate_summary.json",
+        "payload": {
+          "pipeline": "repo-and-data-ops-v1",
+          "gate_status": "verified"
+        }
+      },
+      "depends_on": ["validate_orders_csv", "run_unit_tests"],
+      "require_approval": true
+    }
+  ]
+}

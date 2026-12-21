@@ -1,0 +1,5 @@
+order_id,customer_id,amount_cents,status
+ord-101,cust-1,2500,completed
+ord-102,cust-2,4999,completed
+ord-103,cust-3,1250,pending
+ord-104,cust-4,8900,completed
