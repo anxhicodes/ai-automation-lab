@@ -13,7 +13,16 @@ SENSITIVE_PATH_PARTS: frozenset[str] = frozenset(
 )
 SENSITIVE_EXTENSIONS: frozenset[str] = frozenset({".pem", ".key", ".p12", ".pfx"})
 PATH_PARAM_KEYS: frozenset[str] = frozenset(
-    {"target_path", "dataset_path", "tests_dir", "output_path", "repo_path"}
+    {
+        "target_path",
+        "dataset_path",
+        "baseline_path",
+        "candidate_path",
+        "sql_path",
+        "tests_dir",
+        "output_path",
+        "repo_path",
+    }
 )
 ALLOWED_COMMAND_BINARIES: frozenset[str] = frozenset({"python3", "python", "git", "ruff", "pytest"})
 SHELL_METACHARS_RE = re.compile(r"[;&|`$]|\$\(|\n|\r")
@@ -23,6 +32,9 @@ TOOL_RISK_LEVELS: dict[str, str] = {
     "inspect_repo": "low",
     "validate_csv_dataset": "low",
     "check_code_hygiene": "low",
+    "lint_python_style": "low",
+    "diff_csv_snapshots": "low",
+    "verify_sql_schema": "low",
     "run_python_tests": "medium",
     "write_json_report": "high",
 }
@@ -140,6 +152,27 @@ class PolicyGuard:
             return PolicyDecision(
                 allowed=False,
                 reason="Step timeout_seconds must be within (0, 300].",
+                risk_level=risk_level,
+            )
+
+        if step.max_retries < 0 or step.max_retries > 5:
+            return PolicyDecision(
+                allowed=False,
+                reason="Step max_retries must be within [0, 5].",
+                risk_level=risk_level,
+            )
+
+        if step.retry_backoff_seconds < 0 or step.retry_backoff_seconds > 30:
+            return PolicyDecision(
+                allowed=False,
+                reason="Step retry_backoff_seconds must be within [0, 30].",
+                risk_level=risk_level,
+            )
+
+        if step.retry_backoff_multiplier < 1.0 or step.retry_backoff_multiplier > 10.0:
+            return PolicyDecision(
+                allowed=False,
+                reason="Step retry_backoff_multiplier must be within [1.0, 10.0].",
                 risk_level=risk_level,
             )
 

@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
-from collections import deque
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
 import sqlite3
+import time
 from typing import Any
 import uuid
 
@@ -72,6 +73,9 @@ def load_workflow_spec(
                 timeout_seconds=float(entry.get("timeout_seconds", 30.0)),
                 allow_failure=bool(entry.get("allow_failure", False)),
                 require_approval=bool(entry.get("require_approval", False)),
+                max_retries=int(entry.get("max_retries", 0)),
+                retry_backoff_seconds=float(entry.get("retry_backoff_seconds", 0.25)),
+                retry_backoff_multiplier=float(entry.get("retry_backoff_multiplier", 2.0)),
             )
         )
 
@@ -86,18 +90,21 @@ def load_workflow_spec(
     return spec
 
 
-def validate_workflow_dag(spec: WorkflowSpec) -> list[WorkflowStep]:
-    """Verify unique step IDs, valid dependencies, and acyclicity; return topological order."""
+def compute_execution_waves(spec: WorkflowSpec) -> list[list[WorkflowStep]]:
+    """Group workflow steps into deterministic parallelizable topological waves."""
     by_id: dict[str, WorkflowStep] = {}
-    for step in spec.steps:
+    order_index: dict[str, int] = {}
+    for idx, step in enumerate(spec.steps):
         if step.step_id in by_id:
             raise WorkflowValidationError(f"Duplicate step_id '{step.step_id}'.")
         by_id[step.step_id] = step
+        order_index[step.step_id] = idx
 
     in_degree: dict[str, int] = {step.step_id: 0 for step in spec.steps}
     dependents: dict[str, list[str]] = {step.step_id: [] for step in spec.steps}
 
     for step in spec.steps:
+        seen_deps: set[str] = set()
         for dep in step.depends_on:
             if dep not in by_id:
                 raise WorkflowValidationError(
@@ -105,24 +112,107 @@ def validate_workflow_dag(spec: WorkflowSpec) -> list[WorkflowStep]:
                 )
             if dep == step.step_id:
                 raise WorkflowValidationError(f"Step '{step.step_id}' cannot depend on itself.")
+            if dep in seen_deps:
+                continue
+            seen_deps.add(dep)
             in_degree[step.step_id] += 1
             dependents[dep].append(step.step_id)
 
-    queue: deque[str] = deque(
+    current_wave_ids = [
         step.step_id for step in spec.steps if in_degree[step.step_id] == 0
-    )
-    ordered: list[WorkflowStep] = []
-    while queue:
-        current = queue.popleft()
-        ordered.append(by_id[current])
-        for child in dependents[current]:
-            in_degree[child] -= 1
-            if in_degree[child] == 0:
-                queue.append(child)
+    ]
+    waves: list[list[WorkflowStep]] = []
+    processed = 0
 
-    if len(ordered) != len(spec.steps):
+    while current_wave_ids:
+        wave_steps = [by_id[step_id] for step_id in current_wave_ids]
+        waves.append(wave_steps)
+        processed += len(wave_steps)
+
+        next_wave_ids: list[str] = []
+        for step_id in current_wave_ids:
+            for child in dependents[step_id]:
+                in_degree[child] -= 1
+                if in_degree[child] == 0:
+                    next_wave_ids.append(child)
+        current_wave_ids = sorted(next_wave_ids, key=lambda sid: order_index[sid])
+
+    if processed != len(spec.steps):
         raise WorkflowValidationError("Workflow dependencies contain a cycle.")
-    return ordered
+    return waves
+
+
+def validate_workflow_dag(spec: WorkflowSpec) -> list[WorkflowStep]:
+    """Verify unique step IDs, valid dependencies, and acyclicity; return topological order."""
+    return [step for wave in compute_execution_waves(spec) for step in wave]
+
+
+def export_workflow_json_schema(registry: ToolRegistry | None = None) -> dict[str, Any]:
+    """Generate a JSON Schema (Draft 2020-12) describing workflow specifications."""
+    active_registry = registry or build_default_registry()
+    tool_enum = sorted(active_registry.tool_names)
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$id": "https://github.com/anxhicodes/ai-automation-lab/schemas/workflow.schema.json",
+        "title": "Code & Data Operations Workflow Specification",
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["workflow_id", "name", "workspace_root", "steps"],
+        "properties": {
+            "workflow_id": {"type": "string", "minLength": 1},
+            "name": {"type": "string", "minLength": 1},
+            "description": {"type": "string"},
+            "workspace_root": {"type": "string", "minLength": 1},
+            "steps": {
+                "type": "array",
+                "minItems": 1,
+                "items": {"$ref": "#/$defs/workflowStep"},
+            },
+        },
+        "$defs": {
+            "workflowStep": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["step_id", "tool_name"],
+                "properties": {
+                    "step_id": {"type": "string", "minLength": 1},
+                    "tool_name": {"type": "string", "enum": tool_enum},
+                    "params": {"type": "object"},
+                    "depends_on": {
+                        "type": "array",
+                        "items": {"type": "string", "minLength": 1},
+                        "uniqueItems": True,
+                    },
+                    "timeout_seconds": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "maximum": 300,
+                        "default": 30.0,
+                    },
+                    "allow_failure": {"type": "boolean", "default": False},
+                    "require_approval": {"type": "boolean", "default": False},
+                    "max_retries": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 5,
+                        "default": 0,
+                    },
+                    "retry_backoff_seconds": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 30,
+                        "default": 0.25,
+                    },
+                    "retry_backoff_multiplier": {
+                        "type": "number",
+                        "minimum": 1.0,
+                        "maximum": 10.0,
+                        "default": 2.0,
+                    },
+                },
+            }
+        },
+    }
 
 
 class AuditStore:
@@ -181,12 +271,21 @@ class AuditStore:
                     policy_risk TEXT NOT NULL,
                     policy_reason TEXT NOT NULL,
                     result_status TEXT NOT NULL,
+                    attempts INTEGER NOT NULL DEFAULT 1,
                     duration_ms REAL NOT NULL,
                     summary TEXT NOT NULL,
                     outputs_json TEXT NOT NULL
                 )
                 """
             )
+            cols = {
+                row[1]
+                for row in conn.execute("PRAGMA table_info(workflow_step_logs)").fetchall()
+            }
+            if "attempts" not in cols:
+                conn.execute(
+                    "ALTER TABLE workflow_step_logs ADD COLUMN attempts INTEGER NOT NULL DEFAULT 1"
+                )
 
     def record_run(self, report: WorkflowRunReport) -> None:
         with self._connect() as conn:
@@ -221,9 +320,9 @@ class AuditStore:
                     """
                     INSERT INTO workflow_step_logs (
                         run_id, step_id, tool_name, policy_allowed, policy_risk, policy_reason,
-                        result_status, duration_ms, summary, outputs_json
+                        result_status, attempts, duration_ms, summary, outputs_json
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         report.run_id,
@@ -233,6 +332,7 @@ class AuditStore:
                         step.policy.risk_level,
                         step.policy.reason,
                         step.result.status,
+                        step.attempts,
                         step.result.duration_ms,
                         step.result.summary,
                         json.dumps(step.result.outputs, sort_keys=True),
@@ -280,6 +380,7 @@ class WorkflowEngine:
     ) -> dict[str, Any]:
         """Validate DAG topology, tool contracts, and policy guardrails without executing."""
         ordered = validate_workflow_dag(spec)
+        waves = compute_execution_waves(spec)
         guard = PolicyGuard(
             spec.workspace_root,
             approved_steps=approved_steps,
@@ -311,8 +412,59 @@ class WorkflowEngine:
             "workflow_id": spec.workflow_id,
             "valid": all_valid,
             "execution_order": [s.step_id for s in ordered],
+            "execution_waves": [[s.step_id for s in wave] for wave in waves],
             "steps": step_checks,
         }
+
+    def _execute_step_with_retries(
+        self,
+        step: WorkflowStep,
+        workspace: Path,
+        decision: PolicyDecision,
+        *,
+        dry_run: bool,
+        sleep_fn: Callable[[float], None],
+    ) -> StepExecution:
+        attempts = 0
+        last_result = ToolResult(
+            tool_name=step.tool_name,
+            status="failed",
+            duration_ms=0.0,
+            summary="Step did not execute.",
+        )
+        max_attempts = 1 if dry_run else 1 + max(0, step.max_retries)
+        for attempt_idx in range(max_attempts):
+            attempts = attempt_idx + 1
+            try:
+                last_result = self.registry.execute(
+                    step.tool_name,
+                    workspace,
+                    step.params,
+                    timeout_seconds=step.timeout_seconds,
+                    dry_run=dry_run,
+                )
+            except Exception as exc:
+                last_result = ToolResult(
+                    tool_name=step.tool_name,
+                    status="failed",
+                    duration_ms=0.0,
+                    summary=f"Tool execution raised {type(exc).__name__}: {exc}",
+                )
+
+            if last_result.status == "succeeded" or attempt_idx + 1 >= max_attempts:
+                break
+
+            delay = step.retry_backoff_seconds * (step.retry_backoff_multiplier ** attempt_idx)
+            if delay > 0:
+                sleep_fn(delay)
+
+        return StepExecution(
+            step_id=step.step_id,
+            tool_name=step.tool_name,
+            policy=decision,
+            result=last_result,
+            attempts=attempts,
+        )
 
     def run(
         self,
@@ -321,9 +473,14 @@ class WorkflowEngine:
         dry_run: bool = False,
         approved_steps: set[str] | None = None,
         approve_high_risk: bool = False,
+        max_workers: int = 4,
+        sleep_fn: Callable[[float], None] = time.sleep,
     ) -> WorkflowRunReport:
-        """Execute a workflow in topological order, enforcing guardrails before each step."""
-        ordered = validate_workflow_dag(spec)
+        """Execute workflow DAG waves in parallel with policy guardrails, retries, and audit logging."""
+        if max_workers < 1:
+            raise ValueError("max_workers must be >= 1.")
+
+        waves = compute_execution_waves(spec)
         workspace = Path(spec.workspace_root).resolve()
         guard = PolicyGuard(
             workspace,
@@ -337,12 +494,15 @@ class WorkflowEngine:
         executions: list[StepExecution] = []
         halting_failures: set[str] = set()
 
-        for step in ordered:
-            failed_deps = [dep for dep in step.depends_on if dep in halting_failures]
-            if failed_deps:
-                halting_failures.add(step.step_id)
-                executions.append(
-                    StepExecution(
+        for wave in waves:
+            wave_results: dict[str, StepExecution] = {}
+            runnable: list[tuple[WorkflowStep, PolicyDecision]] = []
+
+            for step in wave:
+                failed_deps = [dep for dep in step.depends_on if dep in halting_failures]
+                if failed_deps:
+                    halting_failures.add(step.step_id)
+                    wave_results[step.step_id] = StepExecution(
                         step_id=step.step_id,
                         tool_name=step.tool_name,
                         policy=PolicyDecision(
@@ -356,15 +516,14 @@ class WorkflowEngine:
                             duration_ms=0.0,
                             summary=f"Skipped due to upstream failure/block in {failed_deps}.",
                         ),
+                        attempts=0,
                     )
-                )
-                continue
+                    continue
 
-            decision = guard.evaluate(step, self.registry.tool_names)
-            if not decision.allowed:
-                halting_failures.add(step.step_id)
-                executions.append(
-                    StepExecution(
+                decision = guard.evaluate(step, self.registry.tool_names)
+                if not decision.allowed:
+                    halting_failures.add(step.step_id)
+                    wave_results[step.step_id] = StepExecution(
                         step_id=step.step_id,
                         tool_name=step.tool_name,
                         policy=decision,
@@ -374,37 +533,44 @@ class WorkflowEngine:
                             duration_ms=0.0,
                             summary=decision.reason,
                         ),
+                        attempts=0,
                     )
-                )
-                continue
+                    continue
 
-            try:
-                result = self.registry.execute(
-                    step.tool_name,
-                    workspace,
-                    step.params,
-                    timeout_seconds=step.timeout_seconds,
-                    dry_run=dry_run,
-                )
-            except Exception as exc:
-                result = ToolResult(
-                    tool_name=step.tool_name,
-                    status="failed",
-                    duration_ms=0.0,
-                    summary=f"Tool execution raised {type(exc).__name__}: {exc}",
-                )
+                runnable.append((step, decision))
 
-            if result.status != "succeeded" and not step.allow_failure:
-                halting_failures.add(step.step_id)
+            if max_workers == 1 or len(runnable) <= 1:
+                for step, decision in runnable:
+                    step_exec = self._execute_step_with_retries(
+                        step,
+                        workspace,
+                        decision,
+                        dry_run=dry_run,
+                        sleep_fn=sleep_fn,
+                    )
+                    wave_results[step.step_id] = step_exec
+            else:
+                workers = min(max_workers, len(runnable))
+                with ThreadPoolExecutor(max_workers=workers) as pool:
+                    future_map = {
+                        pool.submit(
+                            self._execute_step_with_retries,
+                            step,
+                            workspace,
+                            decision,
+                            dry_run=dry_run,
+                            sleep_fn=sleep_fn,
+                        ): step.step_id
+                        for step, decision in runnable
+                    }
+                    for future, step_id in future_map.items():
+                        wave_results[step_id] = future.result()
 
-            executions.append(
-                StepExecution(
-                    step_id=step.step_id,
-                    tool_name=step.tool_name,
-                    policy=decision,
-                    result=result,
-                )
-            )
+            for step in wave:
+                step_exec = wave_results[step.step_id]
+                if step_exec.result.status != "succeeded" and not step.allow_failure:
+                    halting_failures.add(step.step_id)
+                executions.append(step_exec)
 
         finished_at = datetime.now(timezone.utc).isoformat()
         succeeded = sum(1 for item in executions if item.result.status == "succeeded")
@@ -429,6 +595,7 @@ class WorkflowEngine:
                         "step_id": s.step_id,
                         "status": s.result.status,
                         "allowed": s.policy.allowed,
+                        "attempts": s.attempts,
                     }
                     for s in executions
                 ],
@@ -453,6 +620,7 @@ class WorkflowEngine:
             steps_skipped=skipped,
             audit_hash=audit_hash,
             steps=executions,
+            execution_waves=[[step.step_id for step in wave] for wave in waves],
         )
         if self.audit_store is not None:
             self.audit_store.record_run(report)

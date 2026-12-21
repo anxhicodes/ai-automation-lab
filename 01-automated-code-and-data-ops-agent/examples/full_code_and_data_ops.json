@@ -1,0 +1,97 @@
+{
+  "workflow_id": "full-code-and-data-ops-v1",
+  "name": "Full Code, Schema, Snapshot Diff, and Data Ops Gate",
+  "description": "Demonstrates parallel DAG waves, bounded retries, Python style linting, SQL schema verification, CSV snapshot diffing, unit tests, and gated report publishing.",
+  "workspace_root": "sample_workspace",
+  "steps": [
+    {
+      "step_id": "inspect_workspace",
+      "tool_name": "inspect_repo",
+      "params": {
+        "target_path": ".",
+        "max_file_kb": 256
+      }
+    },
+    {
+      "step_id": "check_hygiene",
+      "tool_name": "check_code_hygiene",
+      "params": {
+        "target_path": "."
+      },
+      "depends_on": ["inspect_workspace"]
+    },
+    {
+      "step_id": "lint_python",
+      "tool_name": "lint_python_style",
+      "params": {
+        "target_path": ".",
+        "max_line_length": 100,
+        "require_docstrings": true
+      },
+      "depends_on": ["inspect_workspace"]
+    },
+    {
+      "step_id": "validate_orders_csv",
+      "tool_name": "validate_csv_dataset",
+      "params": {
+        "dataset_path": "orders.csv",
+        "required_columns": ["order_id", "customer_id", "amount_cents", "status"],
+        "unique_columns": ["order_id"],
+        "max_null_pct": 0.0,
+        "min_rows": 3
+      },
+      "depends_on": ["inspect_workspace"]
+    },
+    {
+      "step_id": "diff_orders_snapshot",
+      "tool_name": "diff_csv_snapshots",
+      "params": {
+        "baseline_path": "orders_baseline.csv",
+        "candidate_path": "orders.csv",
+        "key_column": "order_id",
+        "fail_on_schema_change": true,
+        "max_row_delta_pct": 50.0,
+        "fail_on_value_changes": true
+      },
+      "depends_on": ["validate_orders_csv"]
+    },
+    {
+      "step_id": "verify_warehouse_ddl",
+      "tool_name": "verify_sql_schema",
+      "params": {
+        "sql_path": "schema.sql",
+        "required_tables": ["customers", "orders"],
+        "required_columns": {
+          "orders": ["order_id", "customer_id", "amount_cents", "status"]
+        },
+        "require_primary_key": true,
+        "forbid_destructive_ddl": true
+      },
+      "depends_on": ["inspect_workspace"]
+    },
+    {
+      "step_id": "run_unit_tests",
+      "tool_name": "run_python_tests",
+      "params": {
+        "target_path": ".",
+        "tests_dir": "tests"
+      },
+      "depends_on": ["check_hygiene", "lint_python"],
+      "max_retries": 1,
+      "retry_backoff_seconds": 0.1
+    },
+    {
+      "step_id": "publish_summary",
+      "tool_name": "write_json_report",
+      "params": {
+        "output_path": "reports/full_ops_gate_summary.json",
+        "payload": {
+          "pipeline": "full-code-and-data-ops-v1",
+          "gate_status": "verified"
+        }
+      },
+      "depends_on": ["diff_orders_snapshot", "verify_warehouse_ddl", "run_unit_tests"],
+      "require_approval": true
+    }
+  ]
+}

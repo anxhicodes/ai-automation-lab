@@ -17,6 +17,9 @@ class WorkflowStep:
     timeout_seconds: float = 30.0
     allow_failure: bool = False
     require_approval: bool = False
+    max_retries: int = 0
+    retry_backoff_seconds: float = 0.25
+    retry_backoff_multiplier: float = 2.0
 
 
 @dataclass(frozen=True)
@@ -74,11 +77,13 @@ class StepExecution:
     tool_name: str
     policy: PolicyDecision
     result: ToolResult
+    attempts: int = 1
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "step_id": self.step_id,
             "tool_name": self.tool_name,
+            "attempts": self.attempts,
             "policy": self.policy.to_dict(),
             "result": self.result.to_dict(),
         }
@@ -103,6 +108,7 @@ class WorkflowRunReport:
     steps_skipped: int
     audit_hash: str
     steps: list[StepExecution]
+    execution_waves: list[list[str]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -120,5 +126,6 @@ class WorkflowRunReport:
             "steps_blocked": self.steps_blocked,
             "steps_skipped": self.steps_skipped,
             "audit_hash": self.audit_hash,
+            "execution_waves": self.execution_waves,
             "steps": [step.to_dict() for step in self.steps],
         }

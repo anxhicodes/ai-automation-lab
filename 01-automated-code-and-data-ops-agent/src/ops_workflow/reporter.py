@@ -19,15 +19,16 @@ def render_markdown_report(report: WorkflowRunReport) -> str:
         f"- **Steps**: {report.steps_total} total · {report.steps_succeeded} succeeded · "
         f"{report.steps_failed} failed · {report.steps_blocked} blocked · {report.steps_skipped} skipped",
         f"- **Audit Hash**: `{report.audit_hash}`",
+        f"- **Execution Waves**: `{len(report.execution_waves)}`",
         "",
-        "| Step ID | Tool | Risk | Policy | Result | Duration (ms) | Summary |",
-        "| :--- | :--- | :---: | :---: | :---: | ---: | :--- |",
+        "| Step ID | Tool | Risk | Policy | Result | Attempts | Duration (ms) | Summary |",
+        "| :--- | :--- | :---: | :---: | :---: | :---: | ---: | :--- |",
     ]
     for step in report.steps:
         policy_badge = "allow" if step.policy.allowed else "deny"
         lines.append(
             f"| `{step.step_id}` | `{step.tool_name}` | {step.policy.risk_level} | "
-            f"{policy_badge} | `{step.result.status}` | {step.result.duration_ms:.2f} | "
+            f"{policy_badge} | `{step.result.status}` | {step.attempts} | {step.result.duration_ms:.2f} | "
             f"{step.result.summary} |"
         )
     return "\n".join(lines) + "\n"

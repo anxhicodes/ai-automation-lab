@@ -6,7 +6,7 @@ A collection of guardrailed operational workflow engines, validation gates, stru
 
 | # | Project | Level | Stack | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| 01 | [`01-automated-code-and-data-ops-agent`](./01-automated-code-and-data-ops-agent) | Level 4 — Capstone | Python 3.13, DAG Workflow Engine, Policy Guardrails, SQLite Audit Ledger, Structured Tool Registry, `unittest` | In Progress (v0.1 + CI) |
+| 01 | [`01-automated-code-and-data-ops-agent`](./01-automated-code-and-data-ops-agent) | Level 4 — Capstone | Python 3.13, Parallel DAG Engine, Policy Guardrails, Retry/Backoff, SQLite Audit Ledger, 8 Operational Tools, `unittest` | Complete (v1.0 + CI) |
 
 ## Repository Conventions
 

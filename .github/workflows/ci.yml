@@ -35,5 +35,7 @@ jobs:
         env:
           PYTHONPATH: src
         run: |
+          python -m ops_workflow schema > /dev/null
           python -m ops_workflow validate --workflow examples/repo_and_data_ops.json
-          python -m ops_workflow run --workflow examples/repo_and_data_ops.json --dry-run --format markdown
+          python -m ops_workflow validate --workflow examples/full_code_and_data_ops.json
+          python -m ops_workflow run --workflow examples/full_code_and_data_ops.json --dry-run --format markdown
