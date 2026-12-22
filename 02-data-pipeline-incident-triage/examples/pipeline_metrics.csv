@@ -1,0 +1,10 @@
+timestamp,pipeline,metric_name,value,unit,baseline,threshold_max,threshold_min
+2026-12-22T04:00:00Z,orders-warehouse-etl,rows_loaded,14150,rows,14000,25000,5000
+2026-12-22T04:15:00Z,orders-warehouse-etl,rows_loaded,14020,rows,14000,25000,5000
+2026-12-22T04:30:00Z,orders-warehouse-etl,rows_loaded,14280,rows,14000,25000,5000
+2026-12-22T04:45:00Z,orders-warehouse-etl,rows_loaded,13990,rows,14000,25000,5000
+2026-12-22T05:03:20Z,orders-warehouse-etl,rows_loaded,0,rows,14000,25000,5000
+2026-12-22T05:00:00Z,weather-ingest-etl,db_query_latency_ms,180,ms,200,1500,
+2026-12-22T05:15:00Z,weather-ingest-etl,db_query_latency_ms,210,ms,200,1500,
+2026-12-22T05:30:00Z,weather-ingest-etl,db_query_latency_ms,195,ms,200,1500,
+2026-12-22T05:43:00Z,weather-ingest-etl,db_query_latency_ms,4950,ms,200,1500,

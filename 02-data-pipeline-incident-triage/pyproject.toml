@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "data-pipeline-incident-triage"
+version = "0.1.0"
+description = "Structured log and metrics correlation engine with runbook matching and guardrailed remediation workflows."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "anxhicodes" }]
+dependencies = []
+
+[project.scripts]
+incident-triage = "incident_triage.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
