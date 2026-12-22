@@ -70,33 +70,3 @@ jobs:
           python -m incident_triage triage --logs examples/pipeline_logs.jsonl --metrics examples/pipeline_metrics.csv --runbooks examples/runbooks --format markdown > /dev/null
           python -m incident_triage remediate --logs examples/pipeline_logs.jsonl --metrics examples/pipeline_metrics.csv --runbooks examples/runbooks --workspace . --dry-run --verify --format markdown > /dev/null
           python -m incident_triage eval --scenarios examples/eval_scenarios.json --runbooks examples/runbooks --format markdown
-
-  data-pipeline-incident-triage:
-    name: Data Pipeline Incident Triage (Python ${{ matrix.python-version }})
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.11", "3.12", "3.13"]
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python-version }}
-
-      - name: Run unit and integration tests
-        working-directory: 02-data-pipeline-incident-triage
-        run: python -m unittest discover -s tests -t . -v
-
-      - name: Verify incident triage and dry-run remediation CLI
-        working-directory: 02-data-pipeline-incident-triage
-        env:
-          PYTHONPATH: src
-        run: |
-          python -m incident_triage correlate --logs examples/pipeline_logs.jsonl --metrics examples/pipeline_metrics.csv --format markdown > /dev/null
-          python -m incident_triage triage --logs examples/pipeline_logs.jsonl --metrics examples/pipeline_metrics.csv --runbooks examples/runbooks --format markdown > /dev/null
-          python -m incident_triage remediate --logs examples/pipeline_logs.jsonl --metrics examples/pipeline_metrics.csv --runbooks examples/runbooks --workspace . --dry-run --format markdown
