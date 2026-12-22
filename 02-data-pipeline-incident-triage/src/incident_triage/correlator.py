@@ -36,6 +36,14 @@ _HYPOTHESIS_RULES: tuple[tuple[tuple[str, ...], str], ...] = (
         ("DUPLICATE_KEY", "PK_VIOLATION", "IntegrityError", "CONFLICT"),
         "Non-idempotent replay or duplicate batch delivery triggered primary-key integrity conflict.",
     ),
+    (
+        ("RATE_LIMIT", "HTTP_429", "THROTTLED", "BACKOFF_EXHAUSTED"),
+        "Upstream API rate limit exhausted retry budget during ingestion.",
+    ),
+    (
+        ("STALE_WATERMARK", "LATE_DATA", "SLA_BREACH", "FRESHNESS"),
+        "Upstream data delivery missed freshness SLA or stalled incremental watermark progression.",
+    ),
 )
 
 

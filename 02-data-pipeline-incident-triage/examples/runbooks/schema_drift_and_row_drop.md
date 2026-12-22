@@ -16,6 +16,7 @@ When `SCHEMA_DRIFT` or `ROW_DROP` occurs between Bronze ingestion and Silver tra
   "command": ["python3", "examples/sample_workspace/check_pipeline_health.py", "--mode", "schema"],
   "risk_level": "read_only",
   "requires_approval": false,
+  "verification_command": ["python3", "examples/sample_workspace/check_pipeline_health.py", "--mode", "verify"],
   "verification_hint": "Confirm expected columns match warehouse contract."
 }
 ```

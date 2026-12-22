@@ -1,0 +1,95 @@
+[
+  {
+    "scenario_id": "schema-drift-and-row-drop",
+    "logs_path": "pipeline_logs.jsonl",
+    "metrics_path": "pipeline_metrics.csv",
+    "expected_incident_count": 2,
+    "expected_top_severity": "SEV1",
+    "expected_runbook_id": "rb-schema-drift",
+    "expected_hypothesis_keyword": "schema"
+  },
+  {
+    "scenario_id": "db-pool-exhaustion",
+    "logs": [
+      {
+        "timestamp": "2026-12-22T06:00:00Z",
+        "pipeline": "weather-ingest-etl",
+        "service": "pg-loader",
+        "level": "WARNING",
+        "event_code": "POOL_EXHAUSTED",
+        "message": "PostgreSQL pool wait exceeded 3500ms.",
+        "stage": "load"
+      },
+      {
+        "timestamp": "2026-12-22T06:02:00Z",
+        "pipeline": "weather-ingest-etl",
+        "service": "pg-loader",
+        "level": "ERROR",
+        "event_code": "DB_CONN_TIMEOUT",
+        "message": "Timed out acquiring database connection.",
+        "stage": "load",
+        "error_type": "TimeoutError"
+      }
+    ],
+    "metrics": [
+      {"timestamp": "2026-12-22T05:15:00Z", "pipeline": "weather-ingest-etl", "metric_name": "db_query_latency_ms", "value": 190, "unit": "ms", "baseline": 200, "threshold_max": 1500},
+      {"timestamp": "2026-12-22T05:30:00Z", "pipeline": "weather-ingest-etl", "metric_name": "db_query_latency_ms", "value": 205, "unit": "ms", "baseline": 200, "threshold_max": 1500},
+      {"timestamp": "2026-12-22T05:45:00Z", "pipeline": "weather-ingest-etl", "metric_name": "db_query_latency_ms", "value": 195, "unit": "ms", "baseline": 200, "threshold_max": 1500},
+      {"timestamp": "2026-12-22T06:02:30Z", "pipeline": "weather-ingest-etl", "metric_name": "db_query_latency_ms", "value": 4800, "unit": "ms", "baseline": 200, "threshold_max": 1500}
+    ],
+    "expected_incident_count": 1,
+    "expected_top_severity": "SEV2",
+    "expected_runbook_id": "rb-db-pool",
+    "expected_hypothesis_keyword": "connection pool"
+  },
+  {
+    "scenario_id": "worker-oom-pressure",
+    "logs": [
+      {
+        "timestamp": "2026-12-22T06:10:00Z",
+        "pipeline": "feature-store-etl",
+        "service": "spark-worker",
+        "level": "CRITICAL",
+        "event_code": "OOM_KILLED",
+        "message": "Container exited with OOM killer after exceeding 8Gi limit.",
+        "stage": "transform",
+        "error_type": "MemoryError"
+      }
+    ],
+    "metrics": [
+      {"timestamp": "2026-12-22T05:30:00Z", "pipeline": "feature-store-etl", "metric_name": "worker_memory_pct", "value": 52, "unit": "%", "baseline": 55, "threshold_max": 85},
+      {"timestamp": "2026-12-22T05:45:00Z", "pipeline": "feature-store-etl", "metric_name": "worker_memory_pct", "value": 56, "unit": "%", "baseline": 55, "threshold_max": 85},
+      {"timestamp": "2026-12-22T06:00:00Z", "pipeline": "feature-store-etl", "metric_name": "worker_memory_pct", "value": 58, "unit": "%", "baseline": 55, "threshold_max": 85},
+      {"timestamp": "2026-12-22T06:10:05Z", "pipeline": "feature-store-etl", "metric_name": "worker_memory_pct", "value": 99.2, "unit": "%", "baseline": 55, "threshold_max": 85}
+    ],
+    "expected_incident_count": 1,
+    "expected_top_severity": "SEV1",
+    "expected_runbook_id": "rb-oom-disk",
+    "expected_hypothesis_keyword": "memory"
+  },
+  {
+    "scenario_id": "duplicate-key-replay",
+    "logs": [
+      {
+        "timestamp": "2026-12-22T06:20:00Z",
+        "pipeline": "billing-ledger-etl",
+        "service": "silver-upserter",
+        "level": "ERROR",
+        "event_code": "PK_VIOLATION",
+        "message": "Duplicate primary key detected on billing_invoice_id during batch replay.",
+        "stage": "silver",
+        "error_type": "IntegrityError"
+      }
+    ],
+    "metrics": [
+      {"timestamp": "2026-12-22T05:45:00Z", "pipeline": "billing-ledger-etl", "metric_name": "duplicate_row_rate", "value": 0.0, "unit": "%", "baseline": 0.0, "threshold_max": 1.0},
+      {"timestamp": "2026-12-22T06:00:00Z", "pipeline": "billing-ledger-etl", "metric_name": "duplicate_row_rate", "value": 0.1, "unit": "%", "baseline": 0.0, "threshold_max": 1.0},
+      {"timestamp": "2026-12-22T06:10:00Z", "pipeline": "billing-ledger-etl", "metric_name": "duplicate_row_rate", "value": 0.0, "unit": "%", "baseline": 0.0, "threshold_max": 1.0},
+      {"timestamp": "2026-12-22T06:20:10Z", "pipeline": "billing-ledger-etl", "metric_name": "duplicate_row_rate", "value": 18.5, "unit": "%", "baseline": 0.0, "threshold_max": 1.0}
+    ],
+    "expected_incident_count": 1,
+    "expected_top_severity": "SEV3",
+    "expected_runbook_id": "rb-duplicate-key",
+    "expected_hypothesis_keyword": "primary-key"
+  }
+]

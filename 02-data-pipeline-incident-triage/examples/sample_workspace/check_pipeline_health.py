@@ -8,7 +8,11 @@ import json
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Sample pipeline diagnostic check.")
-    parser.add_argument("--mode", choices=("schema", "replay", "db-pool"), required=True)
+    parser.add_argument(
+        "--mode",
+        choices=("schema", "replay", "db-pool", "oom", "dedup-check", "verify"),
+        required=True,
+    )
     args = parser.parse_args()
     print(json.dumps({"mode": args.mode, "status": "ok"}))
     return 0

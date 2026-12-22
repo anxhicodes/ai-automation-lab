@@ -10,6 +10,7 @@ from typing import Any
 VALID_LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
 VALID_SEVERITIES = ("SEV1", "SEV2", "SEV3", "SEV4")
 VALID_RISK_LEVELS = ("read_only", "reversible", "high_impact")
+VALID_INCIDENT_STATUSES = ("open", "mitigated", "needs_approval", "failed", "resolved")
 
 
 class TriageValidationError(ValueError):
@@ -167,16 +168,24 @@ class RemediationAction:
     risk_level: str
     requires_approval: bool
     verification_hint: str = ""
+    max_retries: int = 0
+    retry_backoff_seconds: float = 0.0
+    verification_command: list[str] | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "action_id": self.action_id,
             "title": self.title,
             "command": list(self.command),
             "risk_level": self.risk_level,
             "requires_approval": self.requires_approval,
             "verification_hint": self.verification_hint,
+            "max_retries": self.max_retries,
+            "retry_backoff_seconds": self.retry_backoff_seconds,
         }
+        if self.verification_command is not None:
+            payload["verification_command"] = list(self.verification_command)
+        return payload
 
 
 @dataclass(frozen=True)
@@ -225,12 +234,14 @@ class IncidentCase:
     hypotheses: tuple[str, ...]
     timeline: tuple[TimelineEvent, ...]
     runbook_matches: tuple[RunbookMatch, ...] = ()
+    status: str = "open"
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "incident_id": self.incident_id,
             "pipeline": self.pipeline,
             "severity": self.severity,
+            "status": self.status,
             "title": self.title,
             "window_start": format_utc_timestamp(self.window_start),
             "window_end": format_utc_timestamp(self.window_end),
@@ -263,6 +274,8 @@ class RemediationExecution:
     stderr: str
     executed_at: str
     audit_hash: str
+    attempts: int = 1
+    verified: bool | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -278,6 +291,66 @@ class RemediationExecution:
             "stderr": self.stderr,
             "executed_at": self.executed_at,
             "audit_hash": self.audit_hash,
+            "attempts": self.attempts,
+            "verified": self.verified,
+        }
+
+
+@dataclass(frozen=True)
+class EvalScenarioResult:
+    """Evaluation outcome for a single benchmark triage scenario."""
+
+    scenario_id: str
+    passed: bool
+    expected_incident_count: int
+    actual_incident_count: int
+    expected_top_severity: str
+    actual_top_severity: str | None
+    expected_runbook_id: str
+    matched_runbook_ids: tuple[str, ...]
+    runbook_rank: int | None
+    hypothesis_matched: bool
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "scenario_id": self.scenario_id,
+            "passed": self.passed,
+            "expected_incident_count": self.expected_incident_count,
+            "actual_incident_count": self.actual_incident_count,
+            "expected_top_severity": self.expected_top_severity,
+            "actual_top_severity": self.actual_top_severity,
+            "expected_runbook_id": self.expected_runbook_id,
+            "matched_runbook_ids": list(self.matched_runbook_ids),
+            "runbook_rank": self.runbook_rank,
+            "hypothesis_matched": self.hypothesis_matched,
+        }
+
+
+@dataclass(frozen=True)
+class TriageEvaluationReport:
+    """Aggregate accuracy and retrieval metrics across triage benchmark scenarios."""
+
+    top_k: int
+    scenario_count: int
+    pass_rate: float
+    incident_count_accuracy: float
+    severity_accuracy: float
+    hypothesis_hit_rate: float
+    runbook_recall_at_k: float
+    runbook_mrr: float
+    scenarios: tuple[EvalScenarioResult, ...]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "top_k": self.top_k,
+            "scenario_count": self.scenario_count,
+            "pass_rate": round(self.pass_rate, 4),
+            "incident_count_accuracy": round(self.incident_count_accuracy, 4),
+            "severity_accuracy": round(self.severity_accuracy, 4),
+            "hypothesis_hit_rate": round(self.hypothesis_hit_rate, 4),
+            "runbook_recall_at_k": round(self.runbook_recall_at_k, 4),
+            "runbook_mrr": round(self.runbook_mrr, 4),
+            "scenarios": [item.to_dict() for item in self.scenarios],
         }
 
 

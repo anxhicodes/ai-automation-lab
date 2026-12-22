@@ -28,8 +28,8 @@ def render_triage_markdown(report: IncidentReport) -> str:
         [
             "## Incident Summary",
             "",
-            "| Incident ID | Severity | Pipeline | Errors / Warnings | Anomalies | Window (UTC) |",
-            "| :--- | :--- | :--- | :--- | :--- | :--- |",
+            "| Incident ID | Severity | Status | Pipeline | Errors / Warnings | Anomalies | Window (UTC) |",
+            "| :--- | :--- | :--- | :--- | :--- | :--- | :--- |",
         ]
     )
     for inc in report.incidents:
@@ -37,7 +37,7 @@ def render_triage_markdown(report: IncidentReport) -> str:
             f"{format_utc_timestamp(inc.window_start)} .. {format_utc_timestamp(inc.window_end)}"
         )
         lines.append(
-            f"| `{inc.incident_id}` | **{inc.severity}** | `{inc.pipeline}` | "
+            f"| `{inc.incident_id}` | **{inc.severity}** | `{inc.status}` | `{inc.pipeline}` | "
             f"{inc.log_error_count} / {inc.log_warning_count} | {len(inc.anomalies)} | {window_str} |"
         )
 
@@ -48,6 +48,7 @@ def render_triage_markdown(report: IncidentReport) -> str:
                 f"## {inc.incident_id} — {inc.title}",
                 "",
                 f"- **Severity**: `{inc.severity}`",
+                f"- **Status**: `{inc.status}`",
                 f"- **Services**: {', '.join(f'`{s}`' for s in inc.affected_services) or 'none'}",
                 f"- **Error Codes**: {', '.join(f'`{c}`' for c in inc.error_codes) or 'none'}",
                 "",
@@ -85,15 +86,16 @@ def render_triage_markdown(report: IncidentReport) -> str:
                 "",
                 "## Remediation Executions",
                 "",
-                "| Incident ID | Action ID | Mode | Status | Risk | Audit Hash |",
-                "| :--- | :--- | :--- | :--- | :--- | :--- |",
+                "| Incident ID | Action ID | Mode | Status | Attempts | Verified | Risk | Audit Hash |",
+                "| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |",
             ]
         )
         for exc in report.executions:
             mode = "dry-run" if exc.dry_run else "live"
+            verified_str = "n/a" if exc.verified is None else ("yes" if exc.verified else "no")
             lines.append(
                 f"| `{exc.incident_id}` | `{exc.action_id}` | {mode} | `{exc.status}` | "
-                f"`{exc.risk_level}` | `{exc.audit_hash[:12]}` |"
+                f"{exc.attempts} | {verified_str} | `{exc.risk_level}` | `{exc.audit_hash[:12]}` |"
             )
 
     return "\n".join(lines)

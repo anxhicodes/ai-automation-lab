@@ -88,6 +88,9 @@ def _parse_actions(section_text: str, runbook_id: str) -> tuple[RemediationActio
         risk_level = str(payload.get("risk_level", "read_only")).strip()
         requires_approval = bool(payload.get("requires_approval", risk_level == "high_impact"))
         verification_hint = str(payload.get("verification_hint", "")).strip()
+        max_retries_raw = payload.get("max_retries", 0)
+        backoff_raw = payload.get("retry_backoff_seconds", 0.0)
+        verification_command = payload.get("verification_command")
 
         if not title:
             raise TriageValidationError(f"Remediation action {action_id!r} missing 'title'.")
@@ -99,6 +102,22 @@ def _parse_actions(section_text: str, runbook_id: str) -> tuple[RemediationActio
             raise TriageValidationError(
                 f"Remediation action {action_id!r} has invalid risk_level {risk_level!r}."
             )
+        if isinstance(max_retries_raw, bool) or not isinstance(max_retries_raw, int) or not (0 <= max_retries_raw <= 5):
+            raise TriageValidationError(
+                f"Remediation action {action_id!r} 'max_retries' must be an integer between 0 and 5."
+            )
+        if isinstance(backoff_raw, bool) or not isinstance(backoff_raw, (int, float)) or not (0.0 <= float(backoff_raw) <= 30.0):
+            raise TriageValidationError(
+                f"Remediation action {action_id!r} 'retry_backoff_seconds' must be between 0.0 and 30.0."
+            )
+        if verification_command is not None and (
+            not isinstance(verification_command, list)
+            or not verification_command
+            or not all(isinstance(tok, str) for tok in verification_command)
+        ):
+            raise TriageValidationError(
+                f"Remediation action {action_id!r} 'verification_command' must be a non-empty list of strings."
+            )
 
         actions.append(
             RemediationAction(
@@ -108,6 +127,9 @@ def _parse_actions(section_text: str, runbook_id: str) -> tuple[RemediationActio
                 risk_level=risk_level,
                 requires_approval=requires_approval,
                 verification_hint=verification_hint,
+                max_retries=max_retries_raw,
+                retry_backoff_seconds=float(backoff_raw),
+                verification_command=list(verification_command) if verification_command is not None else None,
             )
         )
     return tuple(actions)
@@ -161,7 +183,7 @@ def load_runbooks(runbooks_dir: str | Path) -> list[RunbookSection]:
                     source_path=md_path.relative_to(root).as_posix(),
                     signals=doc_signals,
                     pipelines=doc_pipelines,
-                    body=clean_body or clean_body,
+                    body=clean_body,
                     remediation_actions=_parse_actions(combined if idx == 1 else section_content, runbook_id),
                 )
             )

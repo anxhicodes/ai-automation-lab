@@ -161,6 +161,12 @@ def load_metric_points(path: str | Path) -> list[MetricPoint]:
             raise TriageValidationError(
                 f"Metric row #{idx} requires non-empty 'pipeline', 'metric_name', and numeric 'value'."
             )
+        threshold_max = _optional_float(row.get("threshold_max"), "threshold_max")
+        threshold_min = _optional_float(row.get("threshold_min"), "threshold_min")
+        if threshold_min is not None and threshold_max is not None and threshold_min > threshold_max:
+            raise TriageValidationError(
+                f"Metric row #{idx} has threshold_min ({threshold_min}) > threshold_max ({threshold_max})."
+            )
         points.append(
             MetricPoint(
                 timestamp=timestamp,
@@ -169,8 +175,8 @@ def load_metric_points(path: str | Path) -> list[MetricPoint]:
                 value=value,
                 unit=str(row.get("unit", "") or "").strip(),
                 baseline=_optional_float(row.get("baseline"), "baseline"),
-                threshold_max=_optional_float(row.get("threshold_max"), "threshold_max"),
-                threshold_min=_optional_float(row.get("threshold_min"), "threshold_min"),
+                threshold_max=threshold_max,
+                threshold_min=threshold_min,
             )
         )
 

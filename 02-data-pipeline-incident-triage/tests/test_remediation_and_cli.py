@@ -154,7 +154,8 @@ class RemediationAndCliTests(unittest.TestCase):
                 exit_hist = main(["history", "--audit-db", str(db_path), "--limit", "10"])
             self.assertEqual(exit_hist, 0)
             hist_payload = json.loads(buf_hist.getvalue())
-            self.assertEqual(len(hist_payload["incidents"]), 4)
+            self.assertEqual(len(hist_payload["incidents"]), 2)
+            self.assertTrue(all(item["occurrence_count"] == 2 for item in hist_payload["incidents"]))
             self.assertGreaterEqual(len(hist_payload["executions"]), 2)
 
 

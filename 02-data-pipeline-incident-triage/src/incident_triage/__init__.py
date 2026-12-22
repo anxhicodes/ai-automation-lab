@@ -1,6 +1,7 @@
 """Data Pipeline Incident Triage & Runbook Remediation Engine."""
 
 from .models import (
+    EvalScenarioResult,
     IncidentCase,
     IncidentReport,
     LogEvent,
@@ -10,11 +11,13 @@ from .models import (
     RemediationExecution,
     RunbookMatch,
     TimelineEvent,
+    TriageEvaluationReport,
 )
 
-__version__ = "0.1.0"
+__version__ = "1.0.0"
 
 __all__ = [
+    "EvalScenarioResult",
     "IncidentCase",
     "IncidentReport",
     "LogEvent",
@@ -24,5 +27,6 @@ __all__ = [
     "RemediationExecution",
     "RunbookMatch",
     "TimelineEvent",
+    "TriageEvaluationReport",
     "__version__",
 ]
