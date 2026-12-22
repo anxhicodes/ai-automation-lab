@@ -12,6 +12,7 @@ from typing import Sequence
 from .correlator import correlate_incidents
 from .eval import evaluate_triage_scenarios, render_eval_markdown
 from .ingest import detect_metric_anomalies, load_log_events, load_metric_points
+from .metrics import collect_triage_metrics, render_prometheus_metrics
 from .models import (
     IncidentCase,
     IncidentReport,
@@ -236,6 +237,13 @@ def _create_parser() -> argparse.ArgumentParser:
     eval_cmd.add_argument("--format", choices=("json", "markdown"), default="markdown")
     eval_cmd.add_argument("--output", help="Optional output file path.")
 
+    metrics_cmd = sub.add_parser(
+        "metrics", help="Export incident triage metrics in Prometheus or JSON format."
+    )
+    metrics_cmd.add_argument("--audit-db", required=True, help="Path to SQLite audit database.")
+    metrics_cmd.add_argument("--format", choices=("prometheus", "json"), default="prometheus")
+    metrics_cmd.add_argument("--output", help="Optional output file path.")
+
     return parser
 
 
@@ -275,6 +283,20 @@ def main(argv: Sequence[str] | None = None) -> int:
             json.dumps(eval_report.to_dict(), indent=2)
             if args.format == "json"
             else render_eval_markdown(eval_report)
+        )
+        if args.output:
+            target = Path(args.output)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(rendered + "\n", encoding="utf-8")
+        print(rendered)
+        return 0
+
+    if args.command == "metrics":
+        snapshot = collect_triage_metrics(args.audit_db)
+        rendered = (
+            json.dumps(snapshot, indent=2)
+            if args.format == "json"
+            else render_prometheus_metrics(snapshot).rstrip("\n")
         )
         if args.output:
             target = Path(args.output)

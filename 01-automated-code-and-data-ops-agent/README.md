@@ -50,6 +50,8 @@ PYTHONPATH=src python3 -m ops_workflow validate --workflow examples/full_code_an
 PYTHONPATH=src python3 -m ops_workflow run --workflow examples/full_code_and_data_ops.json --dry-run --format markdown
 PYTHONPATH=src python3 -m ops_workflow run --workflow examples/full_code_and_data_ops.json --approve-high-risk --max-workers 4 --format markdown
 PYTHONPATH=src python3 -m ops_workflow history
+PYTHONPATH=src python3 -m ops_workflow metrics --format prometheus
+PYTHONPATH=src python3 -m ops_workflow metrics --format json
 ```
 
 ---

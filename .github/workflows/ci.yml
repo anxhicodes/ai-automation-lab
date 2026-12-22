@@ -39,6 +39,7 @@ jobs:
           python -m ops_workflow validate --workflow examples/repo_and_data_ops.json
           python -m ops_workflow validate --workflow examples/full_code_and_data_ops.json
           python -m ops_workflow run --workflow examples/full_code_and_data_ops.json --dry-run --format markdown
+          python -m ops_workflow metrics --help > /dev/null
 
   data-pipeline-incident-triage:
     name: Data Pipeline Incident Triage (Python ${{ matrix.python-version }})
@@ -70,3 +71,4 @@ jobs:
           python -m incident_triage triage --logs examples/pipeline_logs.jsonl --metrics examples/pipeline_metrics.csv --runbooks examples/runbooks --format markdown > /dev/null
           python -m incident_triage remediate --logs examples/pipeline_logs.jsonl --metrics examples/pipeline_metrics.csv --runbooks examples/runbooks --workspace . --dry-run --verify --format markdown > /dev/null
           python -m incident_triage eval --scenarios examples/eval_scenarios.json --runbooks examples/runbooks --format markdown
+          python -m incident_triage metrics --help > /dev/null

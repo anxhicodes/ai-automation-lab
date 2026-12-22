@@ -12,6 +12,7 @@ from .engine import (
     export_workflow_json_schema,
     load_workflow_spec,
 )
+from .metrics import collect_workflow_metrics, render_prometheus_metrics
 from .reporter import format_report_json, render_markdown_report, write_report_file
 
 
@@ -70,6 +71,12 @@ def build_parser() -> argparse.ArgumentParser:
         "schema", help="Export JSON Schema (Draft 2020-12) for workflow specifications."
     )
     schema_parser.add_argument("--output", default=None, help="Optional output JSON file path.")
+
+    metrics_parser = subparsers.add_parser(
+        "metrics", help="Export workflow execution metrics in Prometheus or JSON format."
+    )
+    metrics_parser.add_argument("--format", choices=("prometheus", "json"), default="prometheus")
+    metrics_parser.add_argument("--output", default=None, help="Optional output file path.")
     return parser
 
 
@@ -118,6 +125,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         rendered = json.dumps(export_workflow_json_schema(), indent=2)
         if args.output:
             write_report_file(rendered, args.output)
+        print(rendered)
+        return 0
+
+    if args.command == "metrics":
+        snapshot = collect_workflow_metrics(args.audit_db)
+        rendered = (
+            json.dumps(snapshot, indent=2)
+            if args.format == "json"
+            else render_prometheus_metrics(snapshot).rstrip("\n")
+        )
+        if args.output:
+            write_report_file(rendered + "\n", args.output)
         print(rendered)
         return 0
 

@@ -76,6 +76,11 @@ PYTHONPATH=src python3 -m incident_triage history \
   --audit-db /tmp/triage_audit.db \
   --status resolved \
   --format markdown
+
+# 6. Export Prometheus v0.0.4 or JSON metrics from the audit ledger
+PYTHONPATH=src python3 -m incident_triage metrics \
+  --audit-db /tmp/triage_audit.db \
+  --format prometheus
 ```
 
 ## Testing
